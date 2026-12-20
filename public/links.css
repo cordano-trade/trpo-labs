@@ -1,0 +1,55 @@
+/* Общий каркас и шапка */
+*{box-sizing:border-box}
+:root{font:16px/1.5 "Segoe UI",Arial,sans-serif;color:#19233d;background:#f5f6fb;--blue:#4345d4}
+body,h1,h2,p{margin:0}
+[hidden]{display:none!important}
+header{background:white;border-bottom:1px solid #e1e4ed}
+nav,main{max-width:1170px;margin:auto;padding:0 28px}
+nav,.brand,#profile,.row,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{min-height:78px;gap:24px}
+.brand{margin-right:auto;color:#17213c;font-weight:750;font-size:25px;letter-spacing:-1px}
+a,.text{color:var(--blue);text-decoration:none;font-weight:600}
+a:hover,.text:hover{text-decoration:underline}
+main{padding-block:40px 80px}
+button,input,select{font:inherit;border-radius:10px;padding:11px 16px}
+button{background:var(--blue);color:white;border:0;cursor:pointer;font-weight:600}
+button:hover{filter:brightness(.91)}
+button:disabled{opacity:.55}
+.light{background:#edeffd;color:#393eac}
+.text{background:none;padding:5px 0;font-size:14px}
+.danger,.error{color:#b52248}
+input,select{display:block;background:white;border:1px solid #cbd1e2;width:100%;color:inherit}
+:focus-visible{outline:3px solid #aab4ff;outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600;margin:16px 0 7px}
+label input,label select{font-weight:400;margin-top:6px;font-size:16px}
+/* Вход и переход по коду */
+#guest{display:grid;grid-template-columns:1.35fr 1fr;gap:7%;align-items:center;min-height:65vh}
+.eyebrow{font-size:12px;font-weight:bold;letter-spacing:2px;color:var(--blue)}
+h1{font-size:clamp(38px,4.3vw,64px);letter-spacing:-.045em;line-height:1.1;margin:20px 0}
+em{color:var(--blue);font-style:normal}
+.intro p{color:#57617a;font-size:19px;max-width:465px}
+#visit{margin-top:42px;max-width:430px}
+#code{flex:1;min-width:120px}
+.panel,dialog,.card{border-radius:20px;background:white;border:1px solid #e1e4ef;padding:32px;box-shadow:0 10px 32px #24346408}
+h2{letter-spacing:-.025em;font-size:27px;line-height:1.25}
+#access form>button{width:100%;margin:22px 0 14px}
+#access .row{justify-content:space-between}
+#notice{background:#e1e5ff;padding:12px 20px;border-radius:10px;margin-bottom:20px}
+#notice.error{background:#ffe5ea}
+dialog{width:min(92%,480px);color:inherit}
+dialog::backdrop{background:#151c3e70}
+#editError{margin:16px 0}
+/* Подборки, статистика и список учётных записей */
+#tabs{margin-bottom:24px}
+.bar{justify-content:space-between;margin-bottom:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.card{padding:24px;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:12px}
+.card h3{margin:0;font-size:20px}
+.card .row:last-child{margin-top:auto}
+small,.muted{font-size:14px;color:#57617a}
+.stat{font-size:32px;font-weight:700;letter-spacing:-1px}
+.tag{display:inline-block;padding:4px 10px;border-radius:15px;font-size:13px;background:#edf0f6;color:#515d74}
+.ACTIVE{background:#dbf6e9;color:#11664b}
+.BLOCKED{background:#ffe1e3;color:#a02236}
+.card .light{font-size:14px;padding:8px 12px}
+@media(max-width:800px){#guest{grid-template-columns:1fr;gap:32px}nav,main{padding-inline:18px}nav{padding-block:14px;gap:10px;font-size:14px}.panel{padding:23px}#profile{width:100%;justify-content:space-between}.intro p{font-size:16px}main{padding-top:24px}}

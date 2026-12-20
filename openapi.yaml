@@ -1,0 +1,1882 @@
+openapi: "3.0.3"
+info:
+  title: "Коротко · Сервис сокращения ссылок"
+  version: "1.0.0"
+  description: "ЛР №4. Для защищённых методов войдите и вставьте data.id в X-User-Id. Только для учебного стенда. Один IP может отправить 60 запросов за 60 секунд по умолчанию. Тела запросов и ответы используют application/json."
+servers: [{"url":"/"}]
+paths:
+  "/api/v1/auth/register":
+    post:
+      tags: ["Вход и профиль"]
+      summary: "1. Регистрация"
+      description: "Гость создаёт учётную запись с ролью USER. Письмо никуда не уходит. После успеха клиент показывает, что без подтверждения email войти нельзя. Оператора и администратора так создать нельзя. displayName записывается равным fullName, email_confirmed = false."
+      operationId: "links1"
+      parameters: [{"name":"X-User-Id","in":"header","required":false,"description":"Для гостя не нужен. Активный вход запрещает эту операцию","schema":{"type":"string","description":"Для гостя не нужен. Активный вход запрещает эту операцию","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                email:
+                  type: "string"
+                  description: "Адрес почты. Сохраняется в нижнем регистре"
+                  format: "email"
+                  maxLength: 320
+                password:
+                  type: "string"
+                  description: "От 8 до 128 символов, минимум одна буква и одна цифра"
+                  minLength: 8
+                  maxLength: 128
+                  format: "password"
+                fullName: {"type":"string","description":"ФИО","minLength":1,"maxLength":200}
+              required: ["email","password","fullName"]
+      responses:
+        "201":
+          description: "Учётная запись создана, email ещё не подтверждён"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Registered"}}
+                required: ["data"]
+              example: {"data":{"accountId":"55555555-5555-4555-8555-555555555502","email":"second.user@links.example"}}
+        "400":
+          description: "VALIDATION_ERROR — Пустое тело, неверный email или слабый пароль"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Пустое тело, неверный email или слабый пароль"
+                      details: [{"field":"email","message":"Проверьте формат поля"}]
+        "403":
+          description: "ALREADY_AUTHENTICATED — В заголовке уже вошедшая учётка"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                ALREADY_AUTHENTICATED: {"value":{"error":{"code":"ALREADY_AUTHENTICATED","message":"В заголовке уже вошедшая учётка"}}}
+        "409":
+          description: "EMAIL_ALREADY_EXISTS — Такой email уже зарегистрирован"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                EMAIL_ALREADY_EXISTS: {"value":{"error":{"code":"EMAIL_ALREADY_EXISTS","message":"Такой email уже зарегистрирован"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/auth/confirm-email":
+    post:
+      tags: ["Вход и профиль"]
+      summary: "2. Подтверждение email"
+      description: "Гость ещё раз присылает тот же email, что указал при регистрации. Если учётка с этим адресом есть и email ещё не подтверждён, сервер ставит email_confirmed = true. Кода и письма нет."
+      operationId: "links2"
+      parameters: [{"name":"X-User-Id","in":"header","required":false,"description":"Для гостя не нужен. Активный вход запрещает эту операцию","schema":{"type":"string","description":"Для гостя не нужен. Активный вход запрещает эту операцию","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                email:
+                  type: "string"
+                  description: "Адрес почты. Сохраняется в нижнем регистре"
+                  format: "email"
+                  maxLength: 320
+              required: ["email"]
+      responses:
+        "200":
+          description: "Email подтверждён"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Confirmed"}}
+                required: ["data"]
+              example: {"data":{"emailConfirmed":true}}
+        "400":
+          description: "VALIDATION_ERROR — Email пустой или неверного формата"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Email пустой или неверного формата"
+                      details: [{"field":"email","message":"Проверьте формат поля"}]
+        "403":
+          description: "ALREADY_AUTHENTICATED — В заголовке уже вошедшая учётка"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                ALREADY_AUTHENTICATED: {"value":{"error":{"code":"ALREADY_AUTHENTICATED","message":"В заголовке уже вошедшая учётка"}}}
+        "404":
+          description: "ACCOUNT_NOT_FOUND — Учётной записи с таким email нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                ACCOUNT_NOT_FOUND: {"value":{"error":{"code":"ACCOUNT_NOT_FOUND","message":"Учётной записи с таким email нет"}}}
+        "409":
+          description: "EMAIL_ALREADY_CONFIRMED — Email уже был подтверждён"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                EMAIL_ALREADY_CONFIRMED: {"value":{"error":{"code":"EMAIL_ALREADY_CONFIRMED","message":"Email уже был подтверждён"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/auth/login":
+    post:
+      tags: ["Вход и профиль"]
+      summary: "3. Авторизация"
+      description: "Гость входит по email и паролю. Сервер включает is_logged_in и возвращает данные учётки. Неподтверждённый email и заблокированная учётка внутрь не пускают. Дальше клиент подставляет data.id в заголовок X-User-Id."
+      operationId: "links3"
+      parameters: [{"name":"X-User-Id","in":"header","required":false,"description":"Для гостя не нужен. Активный вход запрещает эту операцию","schema":{"type":"string","description":"Для гостя не нужен. Активный вход запрещает эту операцию","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                email:
+                  type: "string"
+                  description: "Адрес почты. Сохраняется в нижнем регистре"
+                  format: "email"
+                  maxLength: 320
+                password: {"type":"string","description":"Пароль учётной записи","format":"password","maxLength":128}
+              required: ["email","password"]
+      responses:
+        "200":
+          description: "Флаг входа включён"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Login"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "44444444-4444-4444-8444-444444444403"
+                  email: "ivanov@links.example"
+                  fullName: "Иванов Иван Иванович"
+                  role: "USER"
+        "400":
+          description: "VALIDATION_ERROR — Нет email или пароля"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Нет email или пароля"
+                      details: [{"field":"email","message":"Проверьте формат поля"}]
+        "401":
+          description: "INVALID_CREDENTIALS — Пара email и пароль не подошла"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                INVALID_CREDENTIALS: {"value":{"error":{"code":"INVALID_CREDENTIALS","message":"Пара email и пароль не подошла"}}}
+        "403":
+          description: "EMAIL_NOT_CONFIRMED — Email ещё не подтверждён. ACCOUNT_BLOCKED — Учётная запись заблокирована. ALREADY_AUTHENTICATED — Заголовок уже содержит вошедшую учётку"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                EMAIL_NOT_CONFIRMED: {"value":{"error":{"code":"EMAIL_NOT_CONFIRMED","message":"Email ещё не подтверждён"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+                ALREADY_AUTHENTICATED: {"value":{"error":{"code":"ALREADY_AUTHENTICATED","message":"Заголовок уже содержит вошедшую учётку"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/auth/password-reset":
+    post:
+      tags: ["Вход и профиль"]
+      summary: "4. Восстановление пароля"
+      description: "Один запрос: email и новый пароль. Отдельной сессии, кода и письма нет. Пароль меняется, только если учётка есть и email уже подтверждён. Флаг is_logged_in снимается."
+      operationId: "links4"
+      parameters: [{"name":"X-User-Id","in":"header","required":false,"description":"Для гостя не нужен. Активный вход запрещает эту операцию","schema":{"type":"string","description":"Для гостя не нужен. Активный вход запрещает эту операцию","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                email:
+                  type: "string"
+                  description: "Адрес почты. Сохраняется в нижнем регистре"
+                  format: "email"
+                  maxLength: 320
+                newPassword:
+                  type: "string"
+                  description: "От 8 до 128 символов, минимум одна буква и одна цифра"
+                  minLength: 8
+                  maxLength: 128
+                  format: "password"
+              required: ["email","newPassword"]
+      responses:
+        "200":
+          description: "Пароль заменён, флаг входа снят"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Reset"}}
+                required: ["data"]
+              example: {"data":{"passwordChanged":true}}
+        "400":
+          description: "VALIDATION_ERROR — Слабый новый пароль или пустые поля"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Слабый новый пароль или пустые поля"
+                      details: [{"field":"email","message":"Проверьте формат поля"}]
+        "403":
+          description: "EMAIL_NOT_CONFIRMED — Email учётки не подтверждён. ALREADY_AUTHENTICATED — Заголовок уже содержит вошедшую учётку"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                EMAIL_NOT_CONFIRMED: {"value":{"error":{"code":"EMAIL_NOT_CONFIRMED","message":"Email учётки не подтверждён"}}}
+                ALREADY_AUTHENTICATED: {"value":{"error":{"code":"ALREADY_AUTHENTICATED","message":"Заголовок уже содержит вошедшую учётку"}}}
+        "404":
+          description: "ACCOUNT_NOT_FOUND — Учётной записи нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"ACCOUNT_NOT_FOUND":{"value":{"error":{"code":"ACCOUNT_NOT_FOUND","message":"Учётной записи нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/auth/logout":
+    post:
+      tags: ["Вход и профиль"]
+      summary: "5. Выход из учётной записи"
+      description: "Снимает флаг is_logged_in у учётки из заголовка X-User-Id. Тело запроса пустое. Если флага нет или он уже снят, это ошибка."
+      operationId: "links5"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Флаг входа снят"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Logout"}}
+                required: ["data"]
+              example: {"data":{"loggedOut":true}}
+        "400":
+          description: "VALIDATION_ERROR — Некорректные параметры запроса"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Некорректные параметры запроса"
+                      details: [{"field":"body","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Нет заголовка, учётки нет или флаг уже снят"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                UNAUTHORIZED: {"value":{"error":{"code":"UNAUTHORIZED","message":"Нет заголовка, учётки нет или флаг уже снят"}}}
+        "403":
+          description: "ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/account":
+    get:
+      tags: ["Вход и профиль"]
+      summary: "6. Данные своей учётной записи"
+      description: "Возвращает профиль учётки из заголовка X-User-Id, если у неё включён is_logged_in. Пароль и хэш не отдаются. Вместо apartmentId из примера методички отдаётся displayName."
+      operationId: "links6"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Профиль возвращён"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Profile"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "44444444-4444-4444-8444-444444444403"
+                  email: "ivanov@links.example"
+                  fullName: "Иванов Иван Иванович"
+                  displayName: "Иван Иванов"
+                  role: "USER"
+                  emailConfirmed: true
+        "400":
+          description: "VALIDATION_ERROR — Некорректные параметры запроса"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Некорректные параметры запроса"
+                      details: [{"field":"body","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Нет заголовка, учётки нет или вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                UNAUTHORIZED: {"value":{"error":{"code":"UNAUTHORIZED","message":"Нет заголовка, учётки нет или вход не выполнен"}}}
+        "403":
+          description: "ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/links/by-code/{code}":
+    get:
+      tags: ["Переходы"]
+      summary: "7. Публичная карточка ссылки"
+      description: "Доступна пользователю, оператору и администратору. Гость и вызов без входа получают 401. Вошедшим ролям отдаются заголовок, statusCode, дата создания и clickCount; originalUrl — только при statusCode=ACTIVE. Гостю endpoint недоступен."
+      operationId: "links7"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"code","in":"path","required":true,"description":"Короткий код. Сервер генерирует 7 символов","schema":{"type":"string","description":"Короткий код. Сервер генерирует 7 символов","pattern":"^[a-z0-9]{4,16}$"}}]
+      responses:
+        "200":
+          description: "Карточка найдена"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Card"}}
+                required: ["data"]
+              example:
+                data:
+                  code: "spring"
+                  title: "Весенняя подборка"
+                  statusCode: "ACTIVE"
+                  createdAt: "2026-03-01T10:05:00Z"
+                  clickCount: 10
+                  originalUrl: "https://shop.example/spring"
+        "400":
+          description: "VALIDATION_ERROR — Код не подходит по формату"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Код не подходит по формату"
+                      details: [{"field":"code","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Гость или вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Гость или вход не выполнен"}}}}
+        "403":
+          description: "ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Ссылки с таким кодом нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Ссылки с таким кодом нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/links/by-code/{code}/visit":
+    post:
+      tags: ["Переходы"]
+      summary: "8. Переход по ссылке"
+      description: "Доступен без входа и всем ролям. Если statusCode=ACTIVE, сервер увеличивает click_count на 1 и возвращает originalUrl. Иначе счётчик не меняется. Гостю/анониму в ответе только originalUrl без clickCount; метрики смотрят вошедшие роли через карточку и списки."
+      operationId: "links8"
+      parameters: [{"name":"code","in":"path","required":true,"description":"Короткий код. Сервер генерирует 7 символов","schema":{"type":"string","description":"Короткий код. Сервер генерирует 7 символов","pattern":"^[a-z0-9]{4,16}$"}}]
+      responses:
+        "200":
+          description: "Переход засчитан"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Visit"}}
+                required: ["data"]
+              example: {"data":{"originalUrl":"https://shop.example/spring"}}
+        "400":
+          description: "VALIDATION_ERROR — Код не подходит по формату"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Код не подходит по формату"
+                      details: [{"field":"code","message":"Проверьте формат поля"}]
+        "404":
+          description: "NOT_FOUND — Ссылки с таким кодом нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Ссылки с таким кодом нет"}}}}
+        "409":
+          description: "LINK_NOT_ACTIVE — statusCode BLOCKED или DISABLED"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                LINK_NOT_ACTIVE: {"value":{"error":{"code":"LINK_NOT_ACTIVE","message":"statusCode BLOCKED или DISABLED"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/collections":
+    get:
+      tags: ["Подборки"]
+      summary: "9. Список подборок"
+      description: "Пользователь видит только свои подборки, оператор и администратор — все. Сортировка по createdAt по возрастанию. Если подборок нет, data — пустой массив."
+      operationId: "links9"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Список возвращён, возможно пустой"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"type":"array","items":{"$ref":"#/components/schemas/Collection"}}}
+                required: ["data"]
+              example:
+                data: [{"id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1","title":"Весенняя кампания","description":"Короткие ссылки для рассылки и баннеров","createdAt":"2026-03-01T10:00:00Z","clickSum":21,"ownerId":"44444444-4444-4444-8444-444444444403"}]
+        "400":
+          description: "VALIDATION_ERROR — Некорректные параметры запроса"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Некорректные параметры запроса"
+                      details: [{"field":"body","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+    post:
+      tags: ["Подборки"]
+      summary: "11. Создание подборки"
+      description: "Только пользователь. Подборка сразу принадлежит ему. Оператор и администратор получают 403: создавать подборки за пользователей нельзя."
+      operationId: "links11"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                title: {"type":"string","description":"Название подборки","minLength":1,"maxLength":200}
+                description: {"type":"string","description":"Описание подборки, null очищает поле","nullable":true,"maxLength":500}
+              required: ["title"]
+      responses:
+        "201":
+          description: "Подборка создана"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Collection"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9"
+                  title: "Осенняя кампания"
+                  description: "Баннеры октября"
+                  createdAt: "2026-10-23T12:00:00Z"
+                  clickSum: 0
+                  ownerId: "44444444-4444-4444-8444-444444444403"
+        "400":
+          description: "VALIDATION_ERROR — Нет названия или оно длиннее 200 символов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Нет названия или оно длиннее 200 символов"
+                      details: [{"field":"title","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Роль не USER. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Роль не USER"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/collections/{collectionId}":
+    get:
+      tags: ["Подборки"]
+      summary: "10. Одна подборка"
+      description: "Пользователь открывает только свою подборку. Оператор и администратор открывают любую."
+      operationId: "links10"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"collectionId","in":"path","required":true,"description":"Идентификатор подборки","schema":{"type":"string","description":"Идентификатор подборки","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Подборка возвращена"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Collection"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+                  title: "Весенняя кампания"
+                  description: "Короткие ссылки для рассылки и баннеров"
+                  createdAt: "2026-03-01T10:00:00Z"
+                  clickSum: 21
+                  ownerId: "44444444-4444-4444-8444-444444444403"
+        "400":
+          description: "VALIDATION_ERROR — collectionId не uuid"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "collectionId не uuid"
+                      details: [{"field":"collectionId","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Пользователь открывает чужую подборку. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Пользователь открывает чужую подборку"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Подборки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Подборки нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+    patch:
+      tags: ["Подборки"]
+      summary: "12. Редактирование подборки"
+      description: "Можно передать только нужные поля, хотя бы одно. Пользователь меняет только свою подборку. Администратор меняет любую. Оператор этот метод не вызывает."
+      operationId: "links12"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"collectionId","in":"path","required":true,"description":"Идентификатор подборки","schema":{"type":"string","description":"Идентификатор подборки","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                title: {"type":"string","description":"Название подборки","minLength":1,"maxLength":200}
+                description: {"type":"string","description":"Описание подборки, null очищает поле","nullable":true,"maxLength":500}
+              minProperties: 1
+      responses:
+        "200":
+          description: "Подборка изменена"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Collection"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+                  title: "Весенняя кампания 2026"
+                  description: "Короткие ссылки для рассылки и баннеров"
+                  createdAt: "2026-03-01T10:00:00Z"
+                  clickSum: 21
+                  ownerId: "44444444-4444-4444-8444-444444444403"
+        "400":
+          description: "VALIDATION_ERROR — Пустое тело или неверное поле"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Пустое тело или неверное поле"
+                      details: [{"field":"title","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Оператор, либо пользователь меняет чужую подборку. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Оператор, либо пользователь меняет чужую подборку"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Подборки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Подборки нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+    delete:
+      tags: ["Подборки"]
+      summary: "13. Удаление подборки"
+      description: "Удаляет подборку и все её ссылки. Пользователь удаляет только свою и только если в ней нет ссылки со status_code = BLOCKED. Администратор удаляет любую, в том числе с заблокированной ссылкой."
+      operationId: "links13"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"collectionId","in":"path","required":true,"description":"Идентификатор подборки","schema":{"type":"string","description":"Идентификатор подборки","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Подборка и её ссылки удалены"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Deleted"}}
+                required: ["data"]
+              example: {"data":{"deleted":true}}
+        "400":
+          description: "VALIDATION_ERROR — collectionId не uuid"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "collectionId не uuid"
+                      details: [{"field":"collectionId","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Оператор или чужая подборка пользователя. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Оператор или чужая подборка пользователя"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Подборки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Подборки нет"}}}}
+        "409":
+          description: "COLLECTION_HAS_BLOCKED_LINK — Пользователь удаляет подборку с заблокированной ссылкой"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                COLLECTION_HAS_BLOCKED_LINK:
+                  value:
+                    error:
+                      code: "COLLECTION_HAS_BLOCKED_LINK"
+                      message: "Пользователь удаляет подборку с заблокированной ссылкой"
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/links":
+    get:
+      tags: ["Ссылки"]
+      summary: "14. Список ссылок"
+      description: "Пользователь видит ссылки своих подборок, оператор и администратор — все. Необязательный collectionId ограничивает список одной подборкой. Сортировка по createdAt по возрастанию. В каждой строке есть число переходов и доля."
+      operationId: "links14"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"collectionId","in":"query","required":false,"description":"Идентификатор подборки","schema":{"type":"string","description":"Идентификатор подборки","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Список возвращён, возможно пустой"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"type":"array","items":{"$ref":"#/components/schemas/Link"}}}
+                required: ["data"]
+              example:
+                data: [{"id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1","collectionId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1","originalUrl":"https://shop.example/spring","code":"spring","title":"Весенняя подборка","statusCode":"ACTIVE","clickCount":10,"share":48,"createdAt":"2026-03-01T10:05:00Z","ownerId":"44444444-4444-4444-8444-444444444403"}]
+        "400":
+          description: "VALIDATION_ERROR — collectionId не uuid"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "collectionId не uuid"
+                      details: [{"field":"collectionId","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Пользователь фильтрует чужую подборку. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Пользователь фильтрует чужую подборку"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Подборки из collectionId нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Подборки из collectionId нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+    post:
+      tags: ["Ссылки"]
+      summary: "16. Создание ссылки"
+      description: "Только пользователь и только в своей подборке. Код клиент не передаёт: сервис назначает уникальный код из 7 символов [a-z0-9]. Статус сразу ACTIVE."
+      operationId: "links16"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                collectionId: {"type":"string","description":"Идентификатор подборки","format":"uuid"}
+                originalUrl:
+                  type: "string"
+                  description: "Исходный адрес с протоколом HTTP или HTTPS"
+                  maxLength: 2048
+                  format: "uri"
+                  pattern: "^https?://"
+                title: {"type":"string","description":"Заголовок ссылки, null очищает поле","nullable":true,"maxLength":200}
+              required: ["collectionId","originalUrl"]
+      responses:
+        "201":
+          description: "Ссылка создана"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Link"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb9"
+                  collectionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+                  originalUrl: "https://shop.example/autumn"
+                  code: "autumn7"
+                  title: "Осень"
+                  statusCode: "ACTIVE"
+                  clickCount: 0
+                  share: 0
+                  createdAt: "2026-03-01T10:05:00Z"
+                  ownerId: "44444444-4444-4444-8444-444444444403"
+        "400":
+          description: "VALIDATION_ERROR — Нет адреса или адрес не http(s)"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Нет адреса или адрес не http(s)"
+                      details: [{"field":"collectionId","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Роль не USER или подборка чужая. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Роль не USER или подборка чужая"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Подборки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Подборки нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/links/{linkId}":
+    get:
+      tags: ["Ссылки"]
+      summary: "15. Одна ссылка"
+      description: "Полная карточка, включая долю. Пользователь открывает только свою ссылку. Оператор и администратор открывают любую."
+      operationId: "links15"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"linkId","in":"path","required":true,"description":"Идентификатор ссылки","schema":{"type":"string","description":"Идентификатор ссылки","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Карточка возвращена"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Link"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+                  collectionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+                  originalUrl: "https://shop.example/spring"
+                  code: "spring"
+                  title: "Весенняя подборка"
+                  statusCode: "ACTIVE"
+                  clickCount: 10
+                  share: 48
+                  createdAt: "2026-03-01T10:05:00Z"
+                  ownerId: "44444444-4444-4444-8444-444444444403"
+        "400":
+          description: "VALIDATION_ERROR — linkId не uuid"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "linkId не uuid"
+                      details: [{"field":"linkId","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Пользователь открывает чужую ссылку. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Пользователь открывает чужую ссылку"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Ссылки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Ссылки нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+    patch:
+      tags: ["Ссылки"]
+      summary: "17. Редактирование ссылки"
+      description: "Можно передать только нужные поля, хотя бы одно. Пользователь меняет только свою незаблокированную ссылку и может поставить только ACTIVE или DISABLED. Статус BLOCKED он поставить не может. Администратор меняет любую ссылку и может сменить statusCode, в том числе на BLOCKED. Оператор содержательные поля этим методом не меняет: для блокировки у него отдельный метод."
+      operationId: "links17"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"linkId","in":"path","required":true,"description":"Идентификатор ссылки","schema":{"type":"string","description":"Идентификатор ссылки","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                originalUrl:
+                  type: "string"
+                  description: "Исходный адрес с протоколом HTTP или HTTPS"
+                  maxLength: 2048
+                  format: "uri"
+                  pattern: "^https?://"
+                title: {"type":"string","description":"Заголовок ссылки, null очищает поле","nullable":true,"maxLength":200}
+                statusCode:
+                  type: "string"
+                  description: "Статус ссылки. Пользователь может выбрать ACTIVE или DISABLED, администратор также BLOCKED"
+                  enum: ["ACTIVE","DISABLED","BLOCKED"]
+              minProperties: 1
+      responses:
+        "200":
+          description: "Ссылка изменена"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Link"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4"
+                  collectionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+                  originalUrl: "https://shop.example/catalog"
+                  code: "catalog"
+                  title: "Каталог"
+                  statusCode: "ACTIVE"
+                  clickCount: 4
+                  share: 100
+                  createdAt: "2026-03-01T10:05:00Z"
+                  ownerId: "44444444-4444-4444-8444-444444444403"
+        "400":
+          description: "VALIDATION_ERROR — Пустое тело, неверный адрес или неизвестный статус"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Пустое тело, неверный адрес или неизвестный статус"
+                      details: [{"field":"originalUrl","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Оператор, чужая ссылка или пользователь ставит BLOCKED. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN:
+                  value: {"error":{"code":"FORBIDDEN","message":"Оператор, чужая ссылка или пользователь ставит BLOCKED"}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Ссылки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Ссылки нет"}}}}
+        "409":
+          description: "LINK_BLOCKED — Пользователь меняет заблокированную ссылку"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                LINK_BLOCKED: {"value":{"error":{"code":"LINK_BLOCKED","message":"Пользователь меняет заблокированную ссылку"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+    delete:
+      tags: ["Ссылки"]
+      summary: "18. Удаление ссылки"
+      description: "Пользователь удаляет свою ссылку, только если status_code не BLOCKED. Администратор удаляет любую. После удаления доли оставшихся ссылок пересчитываются по новому составу подборки."
+      operationId: "links18"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"linkId","in":"path","required":true,"description":"Идентификатор ссылки","schema":{"type":"string","description":"Идентификатор ссылки","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Ссылка удалена"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Deleted"}}
+                required: ["data"]
+              example: {"data":{"deleted":true}}
+        "400":
+          description: "VALIDATION_ERROR — linkId не uuid"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "linkId не uuid"
+                      details: [{"field":"linkId","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Оператор или чужая ссылка. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Оператор или чужая ссылка"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Ссылки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Ссылки нет"}}}}
+        "409":
+          description: "LINK_BLOCKED — Пользователь удаляет заблокированную ссылку"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                LINK_BLOCKED: {"value":{"error":{"code":"LINK_BLOCKED","message":"Пользователь удаляет заблокированную ссылку"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/links/{linkId}/block":
+    post:
+      tags: ["Ссылки"]
+      summary: "19. Блокировка ссылки"
+      description: "Только оператор. blocked = true записывает status_code = BLOCKED. blocked = false записывает ACTIVE, даже если раньше ссылка была отключена. Повтор той же операции возвращает 200 и не меняет остальные поля. Администратор блокирует через редактирование ссылки и на этом методе получает 403."
+      operationId: "links19"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"linkId","in":"path","required":true,"description":"Идентификатор ссылки","schema":{"type":"string","description":"Идентификатор ссылки","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties: {"blocked":{"type":"boolean","description":"true блокирует, false возвращает ACTIVE"}}
+              required: ["blocked"]
+      responses:
+        "200":
+          description: "Статус записан"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Link"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3"
+                  collectionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+                  originalUrl: "https://spam.example/prize"
+                  code: "spam"
+                  title: null
+                  statusCode: "ACTIVE"
+                  clickCount: 1
+                  share: 5
+                  createdAt: "2026-03-01T10:05:00Z"
+                  ownerId: "44444444-4444-4444-8444-444444444403"
+        "400":
+          description: "VALIDATION_ERROR — Нет поля blocked или linkId не uuid"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Нет поля blocked или linkId не uuid"
+                      details: [{"field":"blocked","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Роль не OPERATOR. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Роль не OPERATOR"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Ссылки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Ссылки нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/link-statuses":
+    get:
+      tags: ["Ссылки"]
+      summary: "20. Справочник статусов ссылок"
+      description: "Отдельный контроллер статусов. Доступен оператору и администратору (и пользователю для чтения расшифровки statusCode). Возвращает id, code, title, sortOrder."
+      operationId: "links20"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Справочник возвращён"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"type":"array","items":{"$ref":"#/components/schemas/Status"}}}
+                required: ["data"]
+              example:
+                data: [{"id":"cccccccc-cccc-4ccc-8ccc-ccccccccccc1","code":"ACTIVE","title":"Активна","sortOrder":1},{"id":"cccccccc-cccc-4ccc-8ccc-ccccccccccc2","code":"DISABLED","title":"Отключена","sortOrder":2},{"id":"cccccccc-cccc-4ccc-8ccc-ccccccccccc3","code":"BLOCKED","title":"Заблокирована","sortOrder":3}]
+        "400":
+          description: "VALIDATION_ERROR — Некорректные параметры запроса"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Некорректные параметры запроса"
+                      details: [{"field":"body","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/users":
+    get:
+      tags: ["Учётные записи"]
+      summary: "21. Список учётных записей"
+      description: "Единый user-контроллер и одна реализация GET /api/v1/users. Оператор и администратор читают список. Поведение определяется проверкой роли вызывающего в коде. Query role фильтрует USER|OPERATOR|ADMIN. Query isBlocked фильтрует по блокировке. Query ids — uuid через запятую для подгрузки владельцев."
+      operationId: "links21"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"role","in":"query","required":false,"description":"Роль учётной записи","schema":{"type":"string","description":"Роль учётной записи","enum":["USER","OPERATOR","ADMIN"]}},{"name":"isBlocked","in":"query","required":false,"description":"Заблокирована ли учётная запись","schema":{"type":"boolean","description":"Заблокирована ли учётная запись"}},{"name":"ids","in":"query","required":false,"description":"UUID через запятую","schema":{"type":"string","description":"UUID через запятую"}}]
+      responses:
+        "200":
+          description: "Список возвращён, возможно пустой"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"type":"array","items":{"$ref":"#/components/schemas/Account"}}}
+                required: ["data"]
+              example:
+                data: [{"id":"44444444-4444-4444-8444-444444444403","email":"ivanov@links.example","fullName":"Иванов Иван Иванович","displayName":"Иван Иванов","role":"USER","emailConfirmed":true,"isBlocked":false}]
+        "400":
+          description: "VALIDATION_ERROR — Неверный role или ids"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Неверный role или ids"
+                      details: [{"field":"role","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Роль USER. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Роль USER"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+    post:
+      tags: ["Учётные записи"]
+      summary: "23. Создание учётной записи (оператор)"
+      description: "Одна реализация POST /api/v1/users. В коде проверяется роль вызывающего: только ADMIN. Тело содержит role=OPERATOR. Учётка в accounts: email_confirmed=true, displayName=fullName, isBlocked=false. Не отдельный /operators и не несколько реализаций одной URL."
+      operationId: "links23"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                email:
+                  type: "string"
+                  description: "Адрес почты. Сохраняется в нижнем регистре"
+                  format: "email"
+                  maxLength: 320
+                password:
+                  type: "string"
+                  description: "От 8 до 128 символов, минимум одна буква и одна цифра"
+                  minLength: 8
+                  maxLength: 128
+                  format: "password"
+                fullName: {"type":"string","description":"ФИО","minLength":1,"maxLength":200}
+                role: {"type":"string","description":"Роль учётной записи","enum":["OPERATOR"]}
+              required: ["email","password","fullName","role"]
+      responses:
+        "201":
+          description: "Оператор создан"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Account"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "22222222-2222-4222-8222-222222222209"
+                  email: "second.operator@links.example"
+                  fullName: "Кузнецов Олег Викторович"
+                  displayName: "Кузнецов Олег Викторович"
+                  role: "OPERATOR"
+                  emailConfirmed: true
+                  isBlocked: false
+        "400":
+          description: "VALIDATION_ERROR — Неверный email, слабый пароль, пустое ФИО или role не OPERATOR"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Неверный email, слабый пароль, пустое ФИО или role не OPERATOR"
+                      details: [{"field":"email","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Роль не ADMIN. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Роль не ADMIN"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "409":
+          description: "EMAIL_ALREADY_EXISTS — Email уже занят"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"EMAIL_ALREADY_EXISTS":{"value":{"error":{"code":"EMAIL_ALREADY_EXISTS","message":"Email уже занят"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/users/{userId}":
+    get:
+      tags: ["Учётные записи"]
+      summary: "22. Одна учётная запись"
+      description: "Оператор и администратор получают любую учётку по id. Пользователь — только свою. Отдельного /operators контроллера нет."
+      operationId: "links22"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"userId","in":"path","required":true,"description":"Идентификатор учётной записи","schema":{"type":"string","description":"Идентификатор учётной записи","format":"uuid"}}]
+      responses:
+        "200":
+          description: "Учётка найдена"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Account"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "22222222-2222-4222-8222-222222222201"
+                  email: "operator@links.example"
+                  fullName: "Соколова Мария Игоревна"
+                  displayName: "Соколова Мария"
+                  role: "OPERATOR"
+                  emailConfirmed: true
+                  isBlocked: false
+        "400":
+          description: "VALIDATION_ERROR — userId не uuid"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "userId не uuid"
+                      details: [{"field":"userId","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Пользователь читает чужую учётку. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Пользователь читает чужую учётку"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Учётки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Учётки нет"}}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+    patch:
+      tags: ["Учётные записи"]
+      summary: "24. Редактирование учётной записи"
+      description: "Одна реализация PATCH /api/v1/users/{userId}. По роли вызывающего и роли цели разрешаются разные поля. Отдельного PATCH /operators нет. Оператор и администратор меняют только displayName у USER. Только администратор меняет данные и блокировку OPERATOR."
+      operationId: "links24"
+      parameters: [{"name":"X-User-Id","in":"header","required":true,"description":"UUID из data.id после входа","schema":{"type":"string","description":"UUID из data.id после входа","format":"uuid"}},{"name":"userId","in":"path","required":true,"description":"Идентификатор учётной записи","schema":{"type":"string","description":"Идентификатор учётной записи","format":"uuid"}}]
+      requestBody:
+        required: true
+        description: "Поля JSON. Для PATCH передайте хотя бы одно поле."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                displayName: {"type":"string","description":"Отображаемое имя","minLength":1,"maxLength":200}
+                email:
+                  type: "string"
+                  description: "Адрес почты. Сохраняется в нижнем регистре"
+                  format: "email"
+                  maxLength: 320
+                password:
+                  type: "string"
+                  description: "От 8 до 128 символов, минимум одна буква и одна цифра"
+                  minLength: 8
+                  maxLength: 128
+                  format: "password"
+                fullName: {"type":"string","description":"ФИО","minLength":1,"maxLength":200}
+                isBlocked: {"type":"boolean","description":"Заблокирована ли учётная запись"}
+              minProperties: 1
+      responses:
+        "200":
+          description: "Учётка изменена"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {"data":{"$ref":"#/components/schemas/Account"}}
+                required: ["data"]
+              example:
+                data:
+                  id: "44444444-4444-4444-8444-444444444403"
+                  email: "ivanov@links.example"
+                  fullName: "Иванов Иван Иванович"
+                  displayName: "Иван И."
+                  role: "USER"
+                  emailConfirmed: true
+                  isBlocked: false
+        "400":
+          description: "VALIDATION_ERROR — Пустое тело или слабый пароль"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Validation"}
+              examples:
+                VALIDATION_ERROR:
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Пустое тело или слабый пароль"
+                      details: [{"field":"displayName","message":"Проверьте формат поля"}]
+        "401":
+          description: "UNAUTHORIZED — Вход не выполнен"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"UNAUTHORIZED":{"value":{"error":{"code":"UNAUTHORIZED","message":"Вход не выполнен"}}}}
+        "403":
+          description: "FORBIDDEN — Нет прав на поле или роль цели. ACCOUNT_BLOCKED — Учётная запись заблокирована"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                FORBIDDEN: {"value":{"error":{"code":"FORBIDDEN","message":"Нет прав на поле или роль цели"}}}
+                ACCOUNT_BLOCKED: {"value":{"error":{"code":"ACCOUNT_BLOCKED","message":"Учётная запись заблокирована"}}}
+        "404":
+          description: "NOT_FOUND — Учётки нет"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples: {"NOT_FOUND":{"value":{"error":{"code":"NOT_FOUND","message":"Учётки нет"}}}}
+        "409":
+          description: "EMAIL_ALREADY_EXISTS — Новый email уже занят"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                EMAIL_ALREADY_EXISTS: {"value":{"error":{"code":"EMAIL_ALREADY_EXISTS","message":"Новый email уже занят"}}}
+        "429":
+          description: "TOO_MANY_REQUESTS — Превышен лимит запросов"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+              examples:
+                TOO_MANY_REQUESTS: {"value":{"error":{"code":"TOO_MANY_REQUESTS","message":"Превышен лимит запросов"}}}
+          headers: {"Retry-After":{"description":"Сколько секунд ждать до следующей попытки","schema":{"type":"integer"}}}
+  "/api/v1/fibonacci":
+    get:
+      tags: ["ЛР №3"]
+      summary: "Число Фибоначчи"
+      operationId: "fibonacci"
+      description: "Начальные значения равны 1. Сервис записывает результат в журнал. Ограничение частоты ЛР №4 здесь не применяется."
+      parameters: [{"name":"n","in":"query","required":true,"description":"Номер числа","schema":{"type":"integer","minimum":0,"maximum":91}}]
+      responses:
+        "200":
+          description: "Успешное вычисление"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                properties: {"n":{"type":"integer","description":"Номер"},"value":{"type":"string","description":"Точное значение"}}
+              example: {"n":10,"value":"89"}
+        "422":
+          description: "Неверный номер"
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"error":{"type":"string","description":"Сообщение об ошибке"}}}
+              example: {"error":"n must be an integer from 0 to 91."}
+components:
+  schemas:
+    Registered:
+      type: "object"
+      additionalProperties: false
+      properties:
+        accountId: {"type":"string","description":"Новая запись","format":"uuid"}
+        email:
+          type: "string"
+          description: "Адрес почты. Сохраняется в нижнем регистре"
+          format: "email"
+          maxLength: 320
+      required: ["accountId","email"]
+    Confirmed:
+      type: "object"
+      additionalProperties: false
+      properties: {"emailConfirmed":{"type":"boolean","description":"Подтверждён ли адрес почты"}}
+      required: ["emailConfirmed"]
+    Login:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id: {"type":"string","description":"Идентификатор записи","format":"uuid"}
+        email:
+          type: "string"
+          description: "Адрес почты. Сохраняется в нижнем регистре"
+          format: "email"
+          maxLength: 320
+        fullName: {"type":"string","description":"ФИО","minLength":1,"maxLength":200}
+        role: {"type":"string","description":"Роль учётной записи","enum":["USER","OPERATOR","ADMIN"]}
+      required: ["id","email","fullName","role"]
+    Reset:
+      type: "object"
+      additionalProperties: false
+      properties: {"passwordChanged":{"type":"boolean","description":"Пароль изменён"}}
+      required: ["passwordChanged"]
+    Logout:
+      type: "object"
+      additionalProperties: false
+      properties: {"loggedOut":{"type":"boolean","description":"Вход завершён"}}
+      required: ["loggedOut"]
+    Profile:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id: {"type":"string","description":"Идентификатор записи","format":"uuid"}
+        email:
+          type: "string"
+          description: "Адрес почты. Сохраняется в нижнем регистре"
+          format: "email"
+          maxLength: 320
+        fullName: {"type":"string","description":"ФИО","minLength":1,"maxLength":200}
+        role: {"type":"string","description":"Роль учётной записи","enum":["USER","OPERATOR","ADMIN"]}
+        displayName: {"type":"string","description":"Отображаемое имя","minLength":1,"maxLength":200}
+        emailConfirmed: {"type":"boolean","description":"Подтверждён ли адрес почты"}
+      required: ["id","email","fullName","role","displayName","emailConfirmed"]
+    Account:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id: {"type":"string","description":"Идентификатор записи","format":"uuid"}
+        email:
+          type: "string"
+          description: "Адрес почты. Сохраняется в нижнем регистре"
+          format: "email"
+          maxLength: 320
+        fullName: {"type":"string","description":"ФИО","minLength":1,"maxLength":200}
+        role: {"type":"string","description":"Роль учётной записи","enum":["USER","OPERATOR","ADMIN"]}
+        displayName: {"type":"string","description":"Отображаемое имя","minLength":1,"maxLength":200}
+        emailConfirmed: {"type":"boolean","description":"Подтверждён ли адрес почты"}
+        isBlocked: {"type":"boolean","description":"Заблокирована ли учётная запись"}
+      required: ["id","email","fullName","role","displayName","emailConfirmed","isBlocked"]
+    Collection:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id: {"type":"string","description":"Идентификатор записи","format":"uuid"}
+        title: {"type":"string","description":"Название подборки","minLength":1,"maxLength":200}
+        description: {"type":"string","description":"Описание подборки, null очищает поле","nullable":true,"maxLength":500}
+        createdAt: {"type":"string","description":"Время создания в UTC","format":"date-time"}
+        clickSum: {"type":"integer","description":"Сумма переходов по всем ссылкам подборки"}
+        ownerId: {"type":"string","description":"Идентификатор владельца подборки","format":"uuid"}
+      required: ["id","title","description","createdAt","clickSum","ownerId"]
+    Link:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id: {"type":"string","description":"Идентификатор записи","format":"uuid"}
+        collectionId: {"type":"string","description":"Идентификатор подборки","format":"uuid"}
+        originalUrl:
+          type: "string"
+          description: "Исходный адрес с протоколом HTTP или HTTPS"
+          maxLength: 2048
+          format: "uri"
+          pattern: "^https?://"
+        code: {"type":"string","description":"Короткий код. Сервер генерирует 7 символов","pattern":"^[a-z0-9]{4,16}$"}
+        title: {"type":"string","description":"Заголовок ссылки, null очищает поле","nullable":true,"maxLength":200}
+        statusCode:
+          type: "string"
+          description: "Статус ссылки. Пользователь может выбрать ACTIVE или DISABLED, администратор также BLOCKED"
+          enum: ["ACTIVE","DISABLED","BLOCKED"]
+        clickCount: {"type":"integer","description":"Количество успешных переходов"}
+        share:
+          type: "integer"
+          description: "Доля в процентах с учётом всех статусов. При нулевой сумме равна null"
+          nullable: true
+        createdAt: {"type":"string","description":"Время создания в UTC","format":"date-time"}
+        ownerId: {"type":"string","description":"Идентификатор владельца подборки","format":"uuid"}
+      required: ["id","collectionId","originalUrl","code","title","statusCode","clickCount","share","createdAt","ownerId"]
+    Card:
+      type: "object"
+      additionalProperties: false
+      properties:
+        code: {"type":"string","description":"Короткий код. Сервер генерирует 7 символов","pattern":"^[a-z0-9]{4,16}$"}
+        title: {"type":"string","description":"Заголовок ссылки, null очищает поле","nullable":true,"maxLength":200}
+        statusCode:
+          type: "string"
+          description: "Статус ссылки. Пользователь может выбрать ACTIVE или DISABLED, администратор также BLOCKED"
+          enum: ["ACTIVE","DISABLED","BLOCKED"]
+        createdAt: {"type":"string","description":"Время создания в UTC","format":"date-time"}
+        clickCount: {"type":"integer","description":"Количество успешных переходов"}
+        originalUrl:
+          type: "string"
+          description: "Для неактивной ссылки null"
+          maxLength: 2048
+          format: "uri"
+          pattern: "^https?://"
+          nullable: true
+      required: ["code","title","statusCode","createdAt","clickCount","originalUrl"]
+    Visit:
+      type: "object"
+      additionalProperties: false
+      properties:
+        originalUrl:
+          type: "string"
+          description: "Исходный адрес с протоколом HTTP или HTTPS"
+          maxLength: 2048
+          format: "uri"
+          pattern: "^https?://"
+      required: ["originalUrl"]
+    Deleted:
+      type: "object"
+      additionalProperties: false
+      properties: {"deleted":{"type":"boolean","description":"Запись удалена"}}
+      required: ["deleted"]
+    Status:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id: {"type":"string","description":"Идентификатор записи","format":"uuid"}
+        code:
+          type: "string"
+          description: "Статус ссылки. Пользователь может выбрать ACTIVE или DISABLED, администратор также BLOCKED"
+          enum: ["ACTIVE","DISABLED","BLOCKED"]
+        title: {"type":"string","description":"Русская подпись статуса"}
+        sortOrder: {"type":"integer","description":"Позиция в справочнике"}
+      required: ["id","code","title","sortOrder"]
+    Error:
+      type: "object"
+      additionalProperties: false
+      properties:
+        error:
+          type: "object"
+          additionalProperties: false
+          properties:
+            code: {"type":"string","description":"Код ошибки"}
+            message: {"type":"string","description":"Описание причины на русском языке"}
+          required: ["code","message"]
+      required: ["error"]
+    Validation:
+      type: "object"
+      additionalProperties: false
+      properties:
+        error:
+          type: "object"
+          additionalProperties: false
+          properties:
+            code: {"type":"string","description":"Код ошибки","enum":["VALIDATION_ERROR"]}
+            message: {"type":"string","description":"Причина отказа"}
+            details:
+              type: "array"
+              description: "Поля с ошибкой"
+              items:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  field: {"type":"string","description":"Имя поля"}
+                  message: {"type":"string","description":"Причина ошибки"}
+                required: ["field","message"]
+          required: ["code","message","details"]
+      required: ["error"]
