@@ -21,7 +21,12 @@ class LinksTest extends TestCase
     {
         parent::setUp();
         // Запускаем только в отдельной учебной БД. Laravel откатит изменения после теста.
-        if (config('database.default') !== 'mysql' || DB::connection()->getDatabaseName() !== 'trpo_test') {
+        $sqlite = config('database.default') === 'sqlite' && DB::connection()->getDatabaseName() === ':memory:';
+        if ($sqlite) {
+            DB::unprepared(file_get_contents(base_path('deploy/sqlite.sql')));
+            $data = file_get_contents(database_path('sql/03_demo.sql'));
+            DB::unprepared(str_replace(['SET NAMES utf8mb4;', 'START TRANSACTION;'], ['', 'BEGIN;'], $data));
+        } elseif (config('database.default') !== 'mysql' || DB::connection()->getDatabaseName() !== 'trpo_test') {
             $this->markTestSkipped('Для интеграционных тестов подготовьте trpo_test по README.');
         }
         DB::beginTransaction();

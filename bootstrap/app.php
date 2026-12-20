@@ -13,7 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        if (env('LAB_DEMO')) {
+            $middleware->prepend(\App\Http\Middleware\DemoAccess::class);
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

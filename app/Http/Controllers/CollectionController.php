@@ -16,7 +16,9 @@ class CollectionController
             ->selectRaw('COALESCE(SUM(click_count), 0)');
 
         return DB::table('collections')->select('id', 'title', 'description', 'owner_id as ownerId')
-            ->selectRaw("DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt")
+            ->selectRaw(DB::getDriverName() === 'sqlite'
+                ? "strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS createdAt"
+                : "DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt")
             ->selectSub($sum, 'clickSum')->orderBy('created_at')->orderBy('id');
     }
 

@@ -58,8 +58,10 @@ class LinkController
         return DB::table('short_links as l')->join('collections as c', 'c.id', '=', 'l.collection_id')
             ->select('l.id', 'l.collection_id as collectionId', 'l.original_url as originalUrl',
                 'l.code', 'l.title', 'l.status_code as statusCode', 'l.click_count as clickCount', 'c.owner_id as ownerId')
-            ->selectRaw("DATE_FORMAT(l.created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt")
-            ->selectRaw('CAST(ROUND(CAST(l.click_count AS DECIMAL(38,20)) * 100 / NULLIF(
+            ->selectRaw(DB::getDriverName() === 'sqlite'
+                ? "strftime('%Y-%m-%dT%H:%M:%SZ', l.created_at) AS createdAt"
+                : "DATE_FORMAT(l.created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt")
+            ->selectRaw('CAST(ROUND(CAST(l.click_count AS DECIMAL(38,20)) * 100.0 / NULLIF(
                 (SELECT SUM(s.click_count) FROM short_links s WHERE s.collection_id = l.collection_id), 0
             )) AS UNSIGNED) AS share')
             ->orderBy('l.created_at')->orderBy('l.id');
