@@ -5,8 +5,8 @@ namespace App\Http\Middleware;
 use App\Http\Api;
 use App\Http\LinkInput;
 use Closure;
+use App\Models\Account;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CheckAccess
@@ -22,7 +22,7 @@ class CheckAccess
 
         // UUID и флаг входа — учебная модель из ТЗ, не токен безопасности.
         $id = $request->header('X-User-Id');
-        $actor = Str::isUuid($id ?? '') ? DB::table('accounts')->find($id) : null;
+        $actor = Str::isUuid($id ?? '') ? Account::query()->find($id) : null;
 
         if ($roles === ['GUEST']) {
             if ($actor?->is_logged_in) {

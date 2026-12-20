@@ -94,6 +94,33 @@ class LinksTest extends TestCase
         $this->deleteJson($url, [], $owner)->assertOk();
     }
 
+    // Сверяем ответы API с таблицами MySQL. Тестовая транзакция откатит изменения.
+    public function test_link_is_saved_read_counted_and_deleted_in_mysql(): void
+    {
+        $owner = $this->login();
+        $set = $this->postJson(self::ROOT.'/collections', ['title' => 'Проверка БД'], $owner)
+            ->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('collections', ['id' => $set, 'owner_id' => $owner['X-User-Id']]);
+
+        $link = $this->postJson(self::ROOT.'/links', [
+            'collectionId' => $set, 'originalUrl' => 'https://example.org/demo',
+        ], $owner)->assertCreated()->json('data');
+        $this->assertDatabaseHas('short_links', [
+            'id' => $link['id'], 'collection_id' => $set, 'code' => $link['code'],
+            'original_url' => 'https://example.org/demo', 'click_count' => 0,
+        ]);
+
+        // Правка напрямую в БД доказывает, что GET заново читает запись.
+        DB::table('short_links')->where('id', $link['id'])->update(['title' => 'Из MySQL']);
+        $this->getJson(self::ROOT.'/links/'.$link['id'], $owner)->assertOk()->assertJsonPath('data.title', 'Из MySQL');
+        $this->postJson(self::ROOT.'/links/by-code/'.$link['code'].'/visit')->assertOk();
+        $this->assertDatabaseHas('short_links', ['id' => $link['id'], 'click_count' => 1]);
+
+        $this->deleteJson(self::ROOT.'/collections/'.$set, [], $owner)->assertOk();
+        $this->assertDatabaseMissing('collections', ['id' => $set]);
+        $this->assertDatabaseMissing('short_links', ['id' => $link['id']]);
+    }
+
     public function test_moderation_and_cascade(): void
     {
         $owner = $this->login();

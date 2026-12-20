@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Api;
-use Illuminate\Database\UniqueConstraintViolationException;
+use App\Models\LinkCollection;
+use App\Models\ShortLink;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,7 +14,7 @@ class LinkController
     // Просмотр карточки не считается переходом. Неактивный адрес скрываем.
     public function card(string $code)
     {
-        $link = DB::table('short_links')->where('code', $code)->first() ?? Api::missing();
+        $link = ShortLink::query()->where('code', $code)->first() ?? Api::missing();
 
         return Api::ok([
             'code' => $link->code, 'title' => $link->title, 'statusCode' => $link->status_code,
@@ -27,11 +28,11 @@ class LinkController
     private function destination(string $code): string
     {
         return DB::transaction(function () use ($code) {
-            $link = DB::table('short_links')->where('code', $code)->lockForUpdate()->first() ?? Api::missing();
+            $link = ShortLink::query()->where('code', $code)->lockForUpdate()->first() ?? Api::missing();
             if ($link->status_code !== 'ACTIVE') {
                 Api::fail(409, 'LINK_NOT_ACTIVE', 'Переход по этой ссылке запрещён');
             }
-            DB::table('short_links')->where('id', $link->id)->increment('click_count');
+            $link->increment('click_count');
 
             return $link->original_url;
         });
@@ -51,28 +52,14 @@ class LinkController
         return redirect()->away($this->destination($code))->header('Cache-Control', 'no-store');
     }
 
-    // Сумму берём по всей подборке, даже если запрошена одна карточка.
-    // MySQL для точных чисел округляет 0,5 вверх. NULLIF защищает от деления на ноль.
-    private function cards()
-    {
-        return DB::table('short_links as l')->join('collections as c', 'c.id', '=', 'l.collection_id')
-            ->select('l.id', 'l.collection_id as collectionId', 'l.original_url as originalUrl',
-                'l.code', 'l.title', 'l.status_code as statusCode', 'l.click_count as clickCount', 'c.owner_id as ownerId')
-            ->selectRaw("DATE_FORMAT(l.created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt")
-            ->selectRaw('CAST(ROUND(CAST(l.click_count AS DECIMAL(38,20)) * 100 / NULLIF(
-                (SELECT SUM(s.click_count) FROM short_links s WHERE s.collection_id = l.collection_id), 0
-            )) AS UNSIGNED) AS share')
-            ->orderBy('l.created_at')->orderBy('l.id');
-    }
-
     public function index(Request $request)
     {
-        $query = $this->cards();
+        $query = ShortLink::cards();
         if ($request->user()->role === 'USER') {
             $query->where('c.owner_id', $request->user()->id);
         }
         if ($id = $request->query('collectionId')) {
-            CollectionController::check($id);
+            Api::checkOwner(LinkCollection::ownerIdFor($id) ?? Api::missing());
             $query->where('l.collection_id', $id);
         }
 
@@ -81,7 +68,7 @@ class LinkController
 
     public function show(string $linkId)
     {
-        $card = $this->cards()->where('l.id', $linkId)->first() ?? Api::missing();
+        $card = ShortLink::cards()->where('l.id', $linkId)->first() ?? Api::missing();
         Api::checkOwner($card->ownerId);
 
         return Api::ok($card);
@@ -92,33 +79,19 @@ class LinkController
         $data = $request->attributes->get('fields');
 
         return DB::transaction(function () use ($data) {
-            $collection = DB::table('collections')->lockForUpdate()->find($data['collectionId']) ?? Api::missing();
+            $collection = LinkCollection::query()->lockForUpdate()->find($data['collectionId']) ?? Api::missing();
             Api::checkOwner($collection->owner_id);
-            $id = (string) Str::uuid();
-            // Код создаёт сервер. При совпадении уникальный индекс отклонит вставку.
-            for ($attempt = 1; $attempt <= 5; $attempt++) {
-                try {
-                    DB::table('short_links')->insert([
-                        'id' => $id, 'collection_id' => $collection->id,
-                        'code' => strtolower(Str::random(7)), 'original_url' => $data['originalUrl'],
-                        'title' => $data['title'] ?? null,
-                    ]);
+            $id = ShortLink::addTo($collection, $data);
 
-                    return $this->show($id)->setStatusCode(201);
-                } catch (UniqueConstraintViolationException $error) {
-                    if ($attempt === 5) {
-                        throw $error;
-                    }
-                }
-            }
+            return $this->show($id)->setStatusCode(201);
         });
     }
 
     // Проверка и запись проходят под одной блокировкой строки.
     private function editable(string $id): void
     {
-        $link = DB::table('short_links')->lockForUpdate()->find($id) ?? Api::missing();
-        CollectionController::check($link->collection_id);
+        $link = ShortLink::query()->lockForUpdate()->find($id) ?? Api::missing();
+        Api::checkOwner(LinkCollection::ownerIdFor($link->collection_id) ?? Api::missing());
         if (request()->user()->role === 'USER' && $link->status_code === 'BLOCKED') {
             Api::fail(409, 'LINK_BLOCKED', 'Ссылка заблокирована');
         }
@@ -136,7 +109,7 @@ class LinkController
             foreach ($data as $key => $value) {
                 $changes[Str::snake($key)] = $value;
             }
-            DB::table('short_links')->where('id', $linkId)->update($changes);
+            ShortLink::query()->where('id', $linkId)->update($changes);
 
             return $this->show($linkId);
         });
@@ -146,7 +119,7 @@ class LinkController
     {
         return DB::transaction(function () use ($linkId) {
             $this->editable($linkId);
-            DB::table('short_links')->where('id', $linkId)->delete();
+            ShortLink::query()->where('id', $linkId)->delete();
 
             return Api::ok(['deleted' => true]);
         });
@@ -157,7 +130,7 @@ class LinkController
     {
         $blocked = $request->attributes->get('fields')['blocked'];
         $status = $blocked ? 'BLOCKED' : 'ACTIVE';
-        DB::table('short_links')->where('id', $linkId)->where('status_code', '!=', $status)
+        ShortLink::query()->where('id', $linkId)->where('status_code', '!=', $status)
             ->update(['status_code' => $status]);
 
         return $this->show($linkId);

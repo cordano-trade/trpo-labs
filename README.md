@@ -4,6 +4,20 @@
 
 Это локальный учебный стенд. Вход из ТЗ основан на UUID и флаге в БД. Подтверждение почты и сброс пароля не доказывают владение адресом. Используйте вымышленные данные. Не открывайте стенд в интернет.
 
+## MVC и проверка MySQL
+
+- **Модель.** [Account](app/Models/Account.php), [LinkCollection](app/Models/LinkCollection.php), [ShortLink](app/Models/ShortLink.php) и [LinkStatus](app/Models/LinkStatus.php) работают с четырьмя таблицами MySQL. Например, метод links() возвращает связь подборки с её ссылками.
+- **Представление.** [Шаблон Blade](resources/views/links.blade.php) задаёт страницу кабинета. [Клиентский код](public/links.js) получает JSON и отображает подборки, ссылки и статистику.
+- **Контроллер.** Для POST /api/v1/links метод [LinkController::store](app/Http/Controllers/LinkController.php) проверяет владельца подборки и вызывает ShortLink::addTo(). После вставки контроллер читает карточку по UUID и возвращает HTTP 201.
+
+После настройки trpo_test по инструкции ниже выполните `php artisan test --filter=test_link_is_saved_read_counted_and_deleted_in_mysql`. Тест сверяет POST с таблицей short_links, меняет заголовок через БД и читает его через GET. Затем проверяет счётчик и каскадное удаление. В конце тестовые изменения откатываются.
+
+Для ручной проверки создайте ссылку в кабинете. В клиенте MySQL подставьте её короткий код и выполните запрос до и после перехода.
+
+```sql
+SELECT code, title, click_count FROM short_links WHERE code = 'ваш_код';
+```
+
 ## Первый запуск
 
 Нужны PHP 8.3 x64 с pdo_mysql, mbstring и расширениями Laravel, Composer 2, MySQL 8.4 и npm. Команды выполняются из корня проекта в терминале Laragon / PowerShell.

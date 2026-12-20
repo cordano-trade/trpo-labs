@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Api;
+use App\Models\Account;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class UserController
 {
     private function card(object $user): array
     {
-        return AuthController::identity($user) + [
+        return $user->identity() + [
             'displayName' => $user->display_name,
             'emailConfirmed' => (bool) $user->email_confirmed,
             'isBlocked' => (bool) $user->is_blocked,
@@ -21,7 +21,7 @@ class UserController
     // У пользователей и операторов единый список с тремя необязательными фильтрами.
     public function index(Request $request)
     {
-        $users = DB::table('accounts')->orderBy('id');
+        $users = Account::query()->orderBy('id');
         if ($request->has('role')) {
             $users->where('role', $request->query('role'));
         }
@@ -37,7 +37,7 @@ class UserController
 
     public function show(string $userId)
     {
-        $user = DB::table('accounts')->find($userId) ?? Api::missing();
+        $user = Account::query()->find($userId) ?? Api::missing();
         Api::checkOwner($user->id);
 
         return Api::ok($this->card($user));
@@ -45,14 +45,15 @@ class UserController
 
     public function store(Request $request)
     {
-        $operator = AuthController::createAccount($request->attributes->get('fields'), 'OPERATOR');
+        $operator = Account::createAccount($request->attributes->get('fields'), 'OPERATOR')
+            ?? Api::fail(409, 'EMAIL_ALREADY_EXISTS', 'Этот email уже занят');
 
         return Api::ok($this->card($operator), 201);
     }
 
     public function update(Request $request, string $userId)
     {
-        $user = DB::table('accounts')->find($userId) ?? Api::missing();
+        $user = Account::query()->find($userId) ?? Api::missing();
         $data = $request->attributes->get('fields');
 
         // Набор разрешённых полей зависит от обеих ролей. Роль нельзя изменить.
@@ -69,13 +70,13 @@ class UserController
         }
         $changes = [];
         foreach ($data as $field => $value) {
-            $changes[$allowed[$field]] = $field === 'password' ? AuthController::passwordHash($value) : $value;
+            $changes[$allowed[$field]] = $field === 'password' ? Account::passwordHash($value) : $value;
         }
         if (($data['isBlocked'] ?? false) || isset($data['password'])) {
             $changes['is_logged_in'] = false;
         }
         try {
-            DB::table('accounts')->where('id', $userId)->update($changes);
+            Account::query()->where('id', $userId)->update($changes);
         } catch (UniqueConstraintViolationException) {
             Api::fail(409, 'EMAIL_ALREADY_EXISTS', 'Этот email уже занят');
         }
